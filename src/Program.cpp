@@ -56,7 +56,7 @@ void Program::changePC(int line){
 
 void Program::programEnd() {
     programEnd_ = true;
-}\
+}
 
 void Program::resetAfterRun() noexcept{
     programCounter_ = -1;

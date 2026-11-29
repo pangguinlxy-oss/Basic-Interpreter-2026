@@ -47,7 +47,7 @@ ParsedLine Parser::parseLine(TokenStream& tokens,
 
   // 解析语句
   result.setStatement(parseStatement(tokens, originLine));
-  if(!tokens.empty()) throw BasicError("SYNTAX ERROR");
+  if (!tokens.empty()) throw BasicError("SYNTAX ERROR");
   return result;
 }
 
@@ -98,11 +98,10 @@ Statement* Parser::parseLet(TokenStream& tokens,
   if (tokens.empty() || tokens.get()->type != TokenType::EQUAL) {
     throw BasicError("SYNTAX ERROR");
   }
-
   auto expr = parseExpression(tokens);
 
   // TODO: create a corresponding stmt and return it.
-  Statement* stmt = new LetStatement(originLine,varName,expr);
+  Statement* stmt = new LetStatement(originLine, varName, expr);
   return stmt;
 }
 
@@ -110,7 +109,7 @@ Statement* Parser::parsePrint(TokenStream& tokens,
                               const std::string& originLine) const {
   auto expr = parseExpression(tokens);
   // TODO: create a corresponding stmt and return it.
-  Statement* stmt =  new PrintStatement(originLine, expr);
+  Statement* stmt = new PrintStatement(originLine, expr);
   return stmt;
 }
 
@@ -127,7 +126,7 @@ Statement* Parser::parseInput(TokenStream& tokens,
 
   std::string varName = varToken->text;
   // TODO: create a corresponding stmt and return it.
-  Statement* stmt = new InputStatement(originLine,varName);
+  Statement* stmt = new InputStatement(originLine, varName);
   return stmt;
 }
 
@@ -144,7 +143,7 @@ Statement* Parser::parseGoto(TokenStream& tokens,
 
   int targetLine = parseLiteral(lineToken);
   // TODO: create a corresponding stmt and return it.
-  Statement* stmt = new GotoStatement(originLine,targetLine);
+  Statement* stmt = new GotoStatement(originLine, targetLine);
   return stmt;
 }
 
@@ -195,7 +194,8 @@ Statement* Parser::parseIf(TokenStream& tokens,
   int targetLine = parseLiteral(lineToken);
 
   // TODO: create a corresponding stmt and return it.
-  Statement* stmt = new IfStatement(originLine,leftExpr,op,rightExpr,targetLine);
+  Statement* stmt =
+      new IfStatement(originLine, leftExpr, op, rightExpr, targetLine);
   return stmt;
 }
 
@@ -217,87 +217,94 @@ Statement* Parser::parseEnd(TokenStream& tokens,
   return stmt;
 }
 
-Expression* Parser::parseExpression(TokenStream& tokens) const {
+Expression* Parser::parseExpression(TokenStream& tokens) const{
+  leftParentCount = 0;
   return parseExpression(tokens, 0);
 }
 
 Expression* Parser::parseExpression(TokenStream& tokens, int precedence) const {
   // 解析左操作数
-  Expression* left;
-
-  if (tokens.empty()) {
-    throw BasicError("SYNTAX ERROR");
-  }
-
-  const Token* token = tokens.get();
-  if (!token) {
-    throw BasicError("SYNTAX ERROR");
-  }
-
-  if (token->type == TokenType::NUMBER) {
-    int value = parseLiteral(token);
-    left = new ConstExpression(value);
-  } else if (token->type == TokenType::IDENTIFIER) {
-    left = new VariableExpression(token->text);
-  } else if (token->type == TokenType::LEFT_PAREN) {
-    ++leftParentCount;
-    left = parseExpression(tokens, 0);
-
-    if (tokens.empty() || tokens.get()->type != TokenType::RIGHT_PAREN) {
-      throw BasicError("MISMATCHED PARENTHESIS");
-    }
-    --leftParentCount;
-  } else {
-    throw BasicError("SYNTAX ERROR");
-  }
-
-  // 检查是否有运算符
-  while (!tokens.empty()) {
-    const Token* opToken = tokens.peek();
-    if (!opToken) {
-      break;
+  Expression* left = nullptr;
+  Expression* right = nullptr;
+  try {
+    if (tokens.empty()) {
+      throw BasicError("SYNTAX ERROR");
     }
 
-    // 检查是否是右括号
-    if (opToken->type == TokenType::RIGHT_PAREN) {
-      if (leftParentCount == 0) {
+    const Token* token = tokens.get();
+    if (!token) {
+      throw BasicError("SYNTAX ERROR");
+    }
+
+    if (token->type == TokenType::NUMBER) {
+      int value = parseLiteral(token);
+      left = new ConstExpression(value);
+    } else if (token->type == TokenType::IDENTIFIER) {
+      left = new VariableExpression(token->text);
+    } else if (token->type == TokenType::LEFT_PAREN) {
+      ++leftParentCount;
+      left = parseExpression(tokens, 0);
+
+      if (tokens.empty() || tokens.get()->type != TokenType::RIGHT_PAREN) {
         throw BasicError("MISMATCHED PARENTHESIS");
+      } //有可能leftParentCount还没有--就提前退出了
+      --leftParentCount;
+    } else {
+      throw BasicError("SYNTAX ERROR");
+    }
+
+    // 检查是否有运算符
+    while (!tokens.empty()) {
+      const Token* opToken = tokens.peek();
+      if (!opToken) {
+        break;
       }
-      break;
+
+      // 检查是否是右括号
+      if (opToken->type == TokenType::RIGHT_PAREN) {
+        if (leftParentCount == 0) {
+          throw BasicError("MISMATCHED PARENTHESIS");
+        }
+        break;
+      }
+
+      // 检查是否是运算符
+      int opPrecedence = getPrecedence(opToken->type);
+      if (opPrecedence == -1 || opPrecedence < precedence) {
+        break;
+      }
+
+      tokens.get();  // 消费运算符token
+
+      char op;
+      switch (opToken->type) {
+        case TokenType::PLUS:
+          op = '+';
+          break;
+        case TokenType::MINUS:
+          op = '-';
+          break;
+        case TokenType::MUL:
+          op = '*';
+          break;
+        case TokenType::DIV:
+          op = '/';
+          break;
+        default:
+          throw BasicError("SYNTAX ERROR");
+      }
+
+      // 解析右操作数，使用更高的优先级
+      right = parseExpression(tokens, opPrecedence + 1);
+      left = new CompoundExpression(left, op, right);
+      right = nullptr;
     }
-
-    // 检查是否是运算符
-    int opPrecedence = getPrecedence(opToken->type);
-    if (opPrecedence == -1 || opPrecedence < precedence) {
-      break;
-    }
-
-    tokens.get();  // 消费运算符token
-
-    char op;
-    switch (opToken->type) {
-      case TokenType::PLUS:
-        op = '+';
-        break;
-      case TokenType::MINUS:
-        op = '-';
-        break;
-      case TokenType::MUL:
-        op = '*';
-        break;
-      case TokenType::DIV:
-        op = '/';
-        break;
-      default:
-        throw BasicError("SYNTAX ERROR");
-    }
-
-    // 解析右操作数，使用更高的优先级
-    auto right = parseExpression(tokens, opPrecedence + 1);
-    left = new CompoundExpression(left, op, right);
+    return left;
+  } catch (...) {
+    delete left;
+    delete right;
+    throw;
   }
-
-  return left;
 }
 
 int Parser::getPrecedence(TokenType op) const {
