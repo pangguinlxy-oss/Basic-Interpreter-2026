@@ -3,6 +3,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "Expression.hpp"
@@ -46,7 +47,7 @@ ParsedLine Parser::parseLine(TokenStream& tokens,
 
   // 解析语句
   result.setStatement(parseStatement(tokens, originLine));
-
+  if(!tokens.empty()) throw BasicError("SYNTAX ERROR");
   return result;
 }
 
@@ -101,12 +102,16 @@ Statement* Parser::parseLet(TokenStream& tokens,
   auto expr = parseExpression(tokens);
 
   // TODO: create a corresponding stmt and return it.
+  Statement* stmt = new LetStatement(originLine,varName,expr);
+  return stmt;
 }
 
 Statement* Parser::parsePrint(TokenStream& tokens,
                               const std::string& originLine) const {
   auto expr = parseExpression(tokens);
   // TODO: create a corresponding stmt and return it.
+  Statement* stmt =  new PrintStatement(originLine, expr);
+  return stmt;
 }
 
 Statement* Parser::parseInput(TokenStream& tokens,
@@ -122,6 +127,8 @@ Statement* Parser::parseInput(TokenStream& tokens,
 
   std::string varName = varToken->text;
   // TODO: create a corresponding stmt and return it.
+  Statement* stmt = new InputStatement(originLine,varName);
+  return stmt;
 }
 
 Statement* Parser::parseGoto(TokenStream& tokens,
@@ -137,6 +144,8 @@ Statement* Parser::parseGoto(TokenStream& tokens,
 
   int targetLine = parseLiteral(lineToken);
   // TODO: create a corresponding stmt and return it.
+  Statement* stmt = new GotoStatement(originLine,targetLine);
+  return stmt;
 }
 
 Statement* Parser::parseIf(TokenStream& tokens,
@@ -186,6 +195,8 @@ Statement* Parser::parseIf(TokenStream& tokens,
   int targetLine = parseLiteral(lineToken);
 
   // TODO: create a corresponding stmt and return it.
+  Statement* stmt = new IfStatement(originLine,leftExpr,op,rightExpr,targetLine);
+  return stmt;
 }
 
 Statement* Parser::parseRem(TokenStream& tokens,
@@ -195,11 +206,15 @@ Statement* Parser::parseRem(TokenStream& tokens,
     throw BasicError("SYNTAX ERROR");
   }
   // TODO: create a corresponding stmt and return it.
+  Statement* stmt = new RemStatement(originLine);
+  return stmt;
 }
 
 Statement* Parser::parseEnd(TokenStream& tokens,
                             const std::string& originLine) const {
   // TODO: create a corresponding stmt and return it.
+  Statement* stmt = new EndStatement(originLine);
+  return stmt;
 }
 
 Expression* Parser::parseExpression(TokenStream& tokens) const {
