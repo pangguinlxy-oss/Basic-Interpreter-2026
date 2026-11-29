@@ -6,17 +6,15 @@
 Recorder::~Recorder(){
     clear();
 }
-void Recorder::add(int line, Statement* stmt){
+void Recorder::add(int line, std::unique_ptr<Statement> stmt){
     if(statements.find(line) != statements.end()) {
-        delete statements[line];
-        statements[line] = stmt;
+        statements[line] = std::move(stmt);
     }
-    else statements.insert({line,stmt});
+    else statements.insert({line,std::move(stmt)});
 }
 
 void Recorder::remove(int line){
     if(statements.find(line) != statements.end()) {
-        delete statements[line];
         statements.erase(line);
     }
 }
@@ -24,7 +22,7 @@ void Recorder::remove(int line){
 const Statement* Recorder::get(int line) const noexcept{
     auto it = statements.find(line);
     if(it == statements.end()) return nullptr;
-    else return it -> second;
+    else return (it -> second).get();
 }
 
 bool Recorder::hasLine(int line) const noexcept {
@@ -33,13 +31,12 @@ bool Recorder::hasLine(int line) const noexcept {
 }
 
 void Recorder::clear() noexcept{
-    for(auto item: statements) delete item.second;
     statements.clear();
 }
 
 void Recorder::printLines() const {
-    for(auto item: statements){
-        std::cout << item.second -> text() <<'\n';
+    for(auto it = statements.begin(); it != statements.end(); ++it){
+        std::cout << (it -> second).get() -> text() << '\n';
     }
 }
 

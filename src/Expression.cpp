@@ -14,14 +14,10 @@ int VariableExpression::evaluate(const VarState& state) const {
   return state.getValue(name_);
 }
 
-CompoundExpression::CompoundExpression(Expression* left, char op,
-                                       Expression* right)
-    : left_(left), right_(right), op_(op) {}
+CompoundExpression::CompoundExpression(std::unique_ptr<Expression>l_expr, char op, std::unique_ptr<Expression>r_expr)
+    : left_(std::move(l_expr)), right_(std::move(r_expr)), op_(op) {}
 
-CompoundExpression::~CompoundExpression() {
-  delete left_;
-  delete right_;
-}
+CompoundExpression::~CompoundExpression() = default;
 
 int CompoundExpression::evaluate(const VarState& state) const {
   int lhs = left_->evaluate(state);

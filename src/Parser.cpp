@@ -1,5 +1,6 @@
 #include "Parser.hpp"
 
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -11,21 +12,22 @@
 #include "utils/Error.hpp"
 
 ParsedLine::ParsedLine() { statement_ = nullptr; }
-
-ParsedLine::~ParsedLine() { delete statement_; }
+ParsedLine::ParsedLine(ParsedLine&&) noexcept = default;
+ParsedLine::~ParsedLine() = default;
 
 void ParsedLine::setLine(int line) { line_number_.emplace(line); }
 
 std::optional<int> ParsedLine::getLine() { return line_number_; }
 
-void ParsedLine::setStatement(Statement* stmt) { statement_ = stmt; }
+void ParsedLine::setStatement(std::unique_ptr<Statement> stmt) {
+  statement_ = std::move(stmt);
+}
 
-Statement* ParsedLine::getStatement() const { return statement_; }
+Statement* ParsedLine::getStatement() const { return statement_.get(); }
 
-Statement* ParsedLine::fetchStatement() {
-  Statement* temp = statement_;
-  statement_ = nullptr;
-  return temp;
+std::unique_ptr<Statement> ParsedLine::fetchStatement() {
+  std::unique_ptr<Statement> res = std::move(statement_);
+  return res;
 }
 
 ParsedLine Parser::parseLine(TokenStream& tokens,
@@ -51,8 +53,8 @@ ParsedLine Parser::parseLine(TokenStream& tokens,
   return result;
 }
 
-Statement* Parser::parseStatement(TokenStream& tokens,
-                                  const std::string& originLine) const {
+std::unique_ptr<Statement> Parser::parseStatement(
+    TokenStream& tokens, const std::string& originLine) const {
   if (tokens.empty()) {
     throw BasicError("SYNTAX ERROR");
   }
@@ -82,8 +84,8 @@ Statement* Parser::parseStatement(TokenStream& tokens,
   }
 }
 
-Statement* Parser::parseLet(TokenStream& tokens,
-                            const std::string& originLine) const {
+std::unique_ptr<Statement> Parser::parseLet(
+    TokenStream& tokens, const std::string& originLine) const {
   if (tokens.empty()) {
     throw BasicError("SYNTAX ERROR");
   }
@@ -101,20 +103,22 @@ Statement* Parser::parseLet(TokenStream& tokens,
   auto expr = parseExpression(tokens);
 
   // TODO: create a corresponding stmt and return it.
-  Statement* stmt = new LetStatement(originLine, varName, expr);
+  std::unique_ptr<Statement> stmt =
+      std::make_unique<LetStatement>(originLine, varName, std::move(expr));
   return stmt;
 }
 
-Statement* Parser::parsePrint(TokenStream& tokens,
-                              const std::string& originLine) const {
+std::unique_ptr<Statement> Parser::parsePrint(
+    TokenStream& tokens, const std::string& originLine) const {
   auto expr = parseExpression(tokens);
   // TODO: create a corresponding stmt and return it.
-  Statement* stmt = new PrintStatement(originLine, expr);
+  std::unique_ptr<Statement> stmt =
+      std::make_unique<PrintStatement>(originLine, std::move(expr));
   return stmt;
 }
 
-Statement* Parser::parseInput(TokenStream& tokens,
-                              const std::string& originLine) const {
+std::unique_ptr<Statement> Parser::parseInput(
+    TokenStream& tokens, const std::string& originLine) const {
   if (tokens.empty()) {
     throw BasicError("SYNTAX ERROR");
   }
@@ -126,12 +130,13 @@ Statement* Parser::parseInput(TokenStream& tokens,
 
   std::string varName = varToken->text;
   // TODO: create a corresponding stmt and return it.
-  Statement* stmt = new InputStatement(originLine, varName);
+  std::unique_ptr<Statement> stmt =
+      std::make_unique<InputStatement>(originLine, varName);
   return stmt;
 }
 
-Statement* Parser::parseGoto(TokenStream& tokens,
-                             const std::string& originLine) const {
+std::unique_ptr<Statement> Parser::parseGoto(
+    TokenStream& tokens, const std::string& originLine) const {
   if (tokens.empty()) {
     throw BasicError("SYNTAX ERROR");
   }
@@ -143,12 +148,13 @@ Statement* Parser::parseGoto(TokenStream& tokens,
 
   int targetLine = parseLiteral(lineToken);
   // TODO: create a corresponding stmt and return it.
-  Statement* stmt = new GotoStatement(originLine, targetLine);
+  std::unique_ptr<Statement> stmt =
+      std::make_unique<GotoStatement>(originLine, targetLine);
   return stmt;
 }
 
-Statement* Parser::parseIf(TokenStream& tokens,
-                           const std::string& originLine) const {
+std::unique_ptr<Statement> Parser::parseIf(
+    TokenStream& tokens, const std::string& originLine) const {
   // 解析左表达式
   auto leftExpr = parseExpression(tokens);
 
@@ -194,117 +200,111 @@ Statement* Parser::parseIf(TokenStream& tokens,
   int targetLine = parseLiteral(lineToken);
 
   // TODO: create a corresponding stmt and return it.
-  Statement* stmt =
-      new IfStatement(originLine, leftExpr, op, rightExpr, targetLine);
+  std::unique_ptr<Statement> stmt = std::make_unique<IfStatement>(
+      originLine, std::move(leftExpr), op, std::move(rightExpr), targetLine);
   return stmt;
 }
 
-Statement* Parser::parseRem(TokenStream& tokens,
-                            const std::string& originLine) const {
+std::unique_ptr<Statement> Parser::parseRem(
+    TokenStream& tokens, const std::string& originLine) const {
   const Token* remInfo = tokens.get();
   if (!remInfo || remInfo->type != TokenType::REMINFO) {
     throw BasicError("SYNTAX ERROR");
   }
   // TODO: create a corresponding stmt and return it.
-  Statement* stmt = new RemStatement(originLine);
+  std::unique_ptr<Statement> stmt = std::make_unique<RemStatement>(originLine);
   return stmt;
 }
 
-Statement* Parser::parseEnd(TokenStream& tokens,
-                            const std::string& originLine) const {
+std::unique_ptr<Statement> Parser::parseEnd(
+    TokenStream& tokens, const std::string& originLine) const {
   // TODO: create a corresponding stmt and return it.
-  Statement* stmt = new EndStatement(originLine);
+  std::unique_ptr<Statement> stmt = std::make_unique<EndStatement>(originLine);
   return stmt;
 }
 
-Expression* Parser::parseExpression(TokenStream& tokens) const{
+std::unique_ptr<Expression> Parser::parseExpression(TokenStream& tokens) const {
   leftParentCount = 0;
   return parseExpression(tokens, 0);
 }
 
-Expression* Parser::parseExpression(TokenStream& tokens, int precedence) const {
+std::unique_ptr<Expression> Parser::parseExpression(TokenStream& tokens,
+                                                    int precedence) const {
   // 解析左操作数
-  Expression* left = nullptr;
-  Expression* right = nullptr;
-  try {
-    if (tokens.empty()) {
-      throw BasicError("SYNTAX ERROR");
-    }
-
-    const Token* token = tokens.get();
-    if (!token) {
-      throw BasicError("SYNTAX ERROR");
-    }
-
-    if (token->type == TokenType::NUMBER) {
-      int value = parseLiteral(token);
-      left = new ConstExpression(value);
-    } else if (token->type == TokenType::IDENTIFIER) {
-      left = new VariableExpression(token->text);
-    } else if (token->type == TokenType::LEFT_PAREN) {
-      ++leftParentCount;
-      left = parseExpression(tokens, 0);
-
-      if (tokens.empty() || tokens.get()->type != TokenType::RIGHT_PAREN) {
-        throw BasicError("MISMATCHED PARENTHESIS");
-      } //有可能leftParentCount还没有--就提前退出了
-      --leftParentCount;
-    } else {
-      throw BasicError("SYNTAX ERROR");
-    }
-
-    // 检查是否有运算符
-    while (!tokens.empty()) {
-      const Token* opToken = tokens.peek();
-      if (!opToken) {
-        break;
-      }
-
-      // 检查是否是右括号
-      if (opToken->type == TokenType::RIGHT_PAREN) {
-        if (leftParentCount == 0) {
-          throw BasicError("MISMATCHED PARENTHESIS");
-        }
-        break;
-      }
-
-      // 检查是否是运算符
-      int opPrecedence = getPrecedence(opToken->type);
-      if (opPrecedence == -1 || opPrecedence < precedence) {
-        break;
-      }
-
-      tokens.get();  // 消费运算符token
-
-      char op;
-      switch (opToken->type) {
-        case TokenType::PLUS:
-          op = '+';
-          break;
-        case TokenType::MINUS:
-          op = '-';
-          break;
-        case TokenType::MUL:
-          op = '*';
-          break;
-        case TokenType::DIV:
-          op = '/';
-          break;
-        default:
-          throw BasicError("SYNTAX ERROR");
-      }
-
-      // 解析右操作数，使用更高的优先级
-      right = parseExpression(tokens, opPrecedence + 1);
-      left = new CompoundExpression(left, op, right);
-      right = nullptr;
-    }
-    return left;
-  } catch (...) {
-    delete left;
-    delete right;
-    throw;
+  std::unique_ptr<Expression> left = nullptr;
+  std::unique_ptr<Expression> right = nullptr;
+  if (tokens.empty()) {
+    throw BasicError("SYNTAX ERROR");
   }
+
+  const Token* token = tokens.get();
+  if (!token) {
+    throw BasicError("SYNTAX ERROR");
+  }
+
+  if (token->type == TokenType::NUMBER) {
+    int value = parseLiteral(token);
+    left = std::make_unique<ConstExpression>(value);
+  } else if (token->type == TokenType::IDENTIFIER) {
+    left = std::make_unique<VariableExpression>(token->text);
+  } else if (token->type == TokenType::LEFT_PAREN) {
+    ++leftParentCount;
+    left = parseExpression(tokens, 0);
+
+    if (tokens.empty() || tokens.get()->type != TokenType::RIGHT_PAREN) {
+      throw BasicError("MISMATCHED PARENTHESIS");
+    }  // 有可能leftParentCount还没有--就提前退出了
+    --leftParentCount;
+  } else {
+    throw BasicError("SYNTAX ERROR");
+  }
+
+  // 检查是否有运算符
+  while (!tokens.empty()) {
+    const Token* opToken = tokens.peek();
+    if (!opToken) {
+      break;
+    }
+
+    // 检查是否是右括号
+    if (opToken->type == TokenType::RIGHT_PAREN) {
+      if (leftParentCount == 0) {
+        throw BasicError("MISMATCHED PARENTHESIS");
+      }
+      break;
+    }
+
+    // 检查是否是运算符
+    int opPrecedence = getPrecedence(opToken->type);
+    if (opPrecedence == -1 || opPrecedence < precedence) {
+      break;
+    }
+
+    tokens.get();  // 消费运算符token
+
+    char op;
+    switch (opToken->type) {
+      case TokenType::PLUS:
+        op = '+';
+        break;
+      case TokenType::MINUS:
+        op = '-';
+        break;
+      case TokenType::MUL:
+        op = '*';
+        break;
+      case TokenType::DIV:
+        op = '/';
+        break;
+      default:
+        throw BasicError("SYNTAX ERROR");
+    }
+
+    // 解析右操作数，使用更高的优先级
+    right = parseExpression(tokens, opPrecedence + 1);
+    left = std::make_unique<CompoundExpression>(std::move(left), op,std::move(right));
+  }
+  return left;
 }
 
 int Parser::getPrecedence(TokenType op) const {

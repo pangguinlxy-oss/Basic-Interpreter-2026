@@ -16,15 +16,15 @@ const std::string& Statement::text() const noexcept { return source_; }
 
 // TODO: Imply interfaces declared in the Statement.hpp.
 //LetStatement:
-LetStatement::LetStatement(std::string source,std::string name, Expression* expression):Statement(source), varName(name), expr(expression) {}
-LetStatement::~LetStatement() {delete expr;}
+LetStatement::LetStatement(std::string source,std::string name, std::unique_ptr<Expression> expression):Statement(source), varName(name), expr(std::move(expression)) {}
+LetStatement::~LetStatement() = default;
 void LetStatement::execute(VarState& state, Program& program) const{
     state.setValue(varName,expr -> evaluate(state));
 }
 
 //PrintStatement:
-PrintStatement::PrintStatement(std::string source, Expression* expression): Statement(source),expr(expression) {}
-PrintStatement::~PrintStatement() {delete expr;}
+PrintStatement::PrintStatement(std::string source, std::unique_ptr<Expression> expression): Statement(source),expr(std::move(expression)) {}
+PrintStatement::~PrintStatement() = default;
 void PrintStatement::execute(VarState& state, Program& program) const {
     std::cout << (expr -> evaluate(state)) << '\n';
 }
@@ -66,8 +66,9 @@ GotoStatement::GotoStatement(std::string source,int line): Statement(source),tar
 void GotoStatement::execute(VarState& state, Program& program) const { program.changePC(targetLine);}
 
 //IfStatement:
-IfStatement::IfStatement(std::string source,Expression* left,char op,Expression* right,int targetLine): Statement(source),l_expr(left),r_expr(right),op(op),targetLine(targetLine){}
-IfStatement::~IfStatement() {delete l_expr; delete r_expr;}
+IfStatement::IfStatement(std::string source,std::unique_ptr<Expression> left,char op,std::unique_ptr<Expression> right,int targetLine):
+    Statement(source),l_expr(std::move(left)),op(op),r_expr(std::move(right)),targetLine((targetLine)) {}
+IfStatement::~IfStatement() = default;
 void IfStatement::execute(VarState& state, Program& program) const{
     bool res;
     switch(op) {
