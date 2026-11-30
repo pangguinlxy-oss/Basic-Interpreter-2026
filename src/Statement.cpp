@@ -92,3 +92,13 @@ void RemStatement::execute(VarState& state, Program& program) const {}
 void EndStatement::execute(VarState& state, Program& program) const {
     program.programEnd();
 }
+
+//IndentStatement:
+void IndentStatement::execute(VarState& state, Program& program) const {
+    state.enterScope();
+}
+
+//DedentStatement:
+void DedentStatement::execute(VarState& state, Program& program) const {
+    state.exitScope();
+}

@@ -54,7 +54,7 @@ int main() {
         }
       }
       else{
-        if(first -> text == "LET" || first -> text == "INPUT" || first -> text == "PRINT") program.execute(parsed.getStatement());
+        if(first -> text == "LET" || first -> text == "INPUT" || first -> text == "PRINT" || first -> text == "INDENT" || first -> text == "DEDENT") program.execute(parsed.getStatement());
         else throw BasicError("SYNTAX ERROR");
       }
     } catch (const BasicError& e) {

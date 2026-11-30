@@ -86,3 +86,17 @@ class EndStatement: public Statement{
   ~EndStatement() = default;
   void execute(VarState& state, Program& program) const override;
 };
+
+class IndentStatement: public Statement{
+  public:
+  explicit IndentStatement(std::string source):Statement(source) {}
+  ~IndentStatement() = default;
+  void execute(VarState& state, Program& program) const override;
+};
+
+class DedentStatement: public Statement{
+  public:
+  explicit DedentStatement(std::string source):Statement(source) {}
+  ~DedentStatement() = default;
+  void execute(VarState& state, Program& program) const override;
+};
